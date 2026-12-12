@@ -61,3 +61,61 @@ Copy-Item .\models\metrics.json .\reports\metrics-alternative.json
 | Альтернативный, bind mount | 50 | 7 | 0.3 | 105 / 45 | 0.9556 | [metrics-alternative.json](reports/metrics-alternative.json) |
 
 Во втором запуске модель правильно классифицировала 43 из 45 объектов, в первом — 40 из 45. Вместе с числом деревьев изменился `RANDOM_STATE`, поэтому модели оценивались на разных тестовых выборках. По этим двум запускам нельзя определить эффект одного только числа деревьев.
+
+
+## Практика 6. Сервис Iris на FastAPI
+
+Сервис загружает `iris_random_forest.joblib` и `metrics.json` один раз при старте. При локальном запуске файлы берутся из `models/`, заполненной вторым запуском практики 5. В Docker используется volume `iris-models` с файлами первого запуска.
+
+### Локальная проверка и запуск
+
+```powershell
+poetry install --with test --no-root
+poetry run python -m pytest -q
+poetry run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Результат тестов — `16 passed, 1 warning in 1.95s`. Тесты API обучают модель во временной папке и передают её путь через `MODEL_DIR`.
+
+### Сборка и запуск в Docker
+
+Оба образа используют общий `poetry.lock`. Для запуска сервиса нужен volume `iris-models`, заполненный командой обучения из практики 5.
+
+```powershell
+docker build -f Dockerfile.train -t iris-trainer:1.0 .
+docker build -f Dockerfile -t iris-api:1.0 .
+docker run --rm --entrypoint id iris-api:1.0
+docker run --rm --name iris-api -p 127.0.0.1:8000:8000 --mount "type=volume,source=iris-models,target=/app/models,readonly" iris-api:1.0
+```
+
+Сервис настроен на запуск от пользователя с UID и GID `10001`. Volume с моделью подключается только для чтения. После запуска контейнера следующие запросы выполняются из второго терминала.
+
+### Проверка HTTP API
+
+Проверка готовности:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health | ConvertTo-Json
+```
+
+Одиночное предсказание:
+
+```powershell
+$sample = '{"sepal_length":5.1,"sepal_width":3.5,"petal_length":1.4,"petal_width":0.2}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/predict -ContentType "application/json" -Body $sample | ConvertTo-Json
+```
+
+Батч из двух объектов:
+
+```powershell
+$batch = '{"items":[{"sepal_length":5.1,"sepal_width":3.5,"petal_length":1.4,"petal_width":0.2},{"sepal_length":6.3,"sepal_width":3.3,"petal_length":6.0,"petal_width":2.5}]}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/predict-batch -ContentType "application/json" -Body $batch | ConvertTo-Json -Depth 4
+```
+
+Проверка Swagger UI:
+
+```powershell
+(Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/docs).StatusCode
+```
+
+При запуске контейнера `/health`, `/api/v1/predict` и `/docs` вернули `200 OK`. `/health` вернул `status: "ok"` и `model_version: "1.0.0"`. Одиночное предсказание вернуло ту же версию модели. Порядок ответов батча и один вызов модели для всего батча проверены автоматически в `test_batch_preserves_order`.
