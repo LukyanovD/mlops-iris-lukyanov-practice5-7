@@ -1,0 +1,22 @@
+{
+  "model_version": "1.0.0",
+  "dataset": "iris",
+  "accuracy": 0.8888888888888888,
+  "n_samples_train": 105,
+  "n_samples_test": 45,
+  "n_estimators": 100,
+  "test_size": 0.3,
+  "random_state": 42,
+  "classes": [
+    "setosa",
+    "versicolor",
+    "virginica"
+  ],
+  "feature_names": [
+    "sepal length (cm)",
+    "sepal width (cm)",
+    "petal length (cm)",
+    "petal width (cm)"
+  ],
+  "created_at_utc": "2026-12-12T13:59:53.151962+00:00"
+}
