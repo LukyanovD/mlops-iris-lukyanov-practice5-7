@@ -1,0 +1,25 @@
+[project]
+name = "mlops-iris-lukyanov"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "Danya",email = "daniillukyanov15@gmail.com"}
+]
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "scikit-learn (>=1.5,<2)",
+    "joblib (>=1.4,<2)"
+]
+
+[tool.poetry]
+package-mode = false
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+test = [
+    "pytest (>=8,<10)"
+]
