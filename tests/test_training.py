@@ -28,6 +28,30 @@ def test_training_creates_model_and_metrics(tmp_path):
     saved_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     assert saved_metrics == metrics
 
+    assert set(saved_metrics) == {
+        "model_version",
+        "dataset",
+        "accuracy",
+        "n_samples_train",
+        "n_samples_test",
+        "n_estimators",
+        "test_size",
+        "random_state",
+        "classes",
+        "feature_names",
+        "created_at_utc",
+    }
+    assert saved_metrics["dataset"] == "iris"
+    assert saved_metrics["n_samples_train"] == 120
+    assert saved_metrics["n_samples_test"] == 30
+    assert saved_metrics["classes"] == ["setosa", "versicolor", "virginica"]
+    assert saved_metrics["feature_names"] == [
+        "sepal length (cm)",
+        "sepal width (cm)",
+        "petal length (cm)",
+        "petal width (cm)",
+    ]
+
     model = joblib.load(model_path)
     assert model.predict([[5.1, 3.5, 1.4, 0.2]]).shape == (1,)
 
