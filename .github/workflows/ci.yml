@@ -1,0 +1,17 @@
+name: Iris CI
+
+on:
+  push:
+    branches:
+      - feature/ci
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    container: python:3.12.12-slim
+    steps:
+      - name: Show Python and Poetry versions
+        run: |
+          python -m pip install --no-cache-dir poetry==2.5.1
+          python --version
+          poetry --version

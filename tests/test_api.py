@@ -103,7 +103,9 @@ def test_batch_preserves_order(client, trained_model):
     assert response.status_code == 200
     predict_proba.assert_called_once_with(rows)
     result = response.json()
-    assert [item["predicted_class"] for item in result["predictions"]] == expected_classes
+    assert [
+        item["predicted_class"] for item in result["predictions"]
+    ] == expected_classes
     assert result["model_version"] == metadata["model_version"]
     assert result["latency_ms"] >= 0
 
