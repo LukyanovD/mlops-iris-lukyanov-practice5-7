@@ -60,7 +60,7 @@ def test_health(client, trained_model):
 
     assert response.status_code == 200
     assert response.json() == {
-        "status": "wrong",
+        "status": "ok",
         "model_version": metadata["model_version"],
     }
 
