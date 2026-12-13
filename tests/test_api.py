@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from app.main import app
 from train_model import TrainingConfig, train_model
 
-
 FIRST_IRIS = {
     "sepal_length": 5.1,
     "sepal_width": 3.5,
@@ -103,7 +102,9 @@ def test_batch_preserves_order(client, trained_model):
     assert response.status_code == 200
     predict_proba.assert_called_once_with(rows)
     result = response.json()
-    assert [item["predicted_class"] for item in result["predictions"]] == expected_classes
+    assert [
+        item["predicted_class"] for item in result["predictions"]
+    ] == expected_classes
     assert result["model_version"] == metadata["model_version"]
     assert result["latency_ms"] >= 0
 

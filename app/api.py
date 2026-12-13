@@ -11,7 +11,6 @@ from app.schemas import (
     PredictionResponse,
 )
 
-
 router = APIRouter()
 logger = logging.getLogger(__name__)
 

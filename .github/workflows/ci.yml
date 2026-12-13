@@ -1,0 +1,171 @@
+name: Iris CI
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    name: Choose workflow checks
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    outputs:
+      run_checks: ${{ steps.gate.outputs.run_checks }}
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_checks=true
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_TYPE" == "branch" && "$GITHUB_REF_NAME" != "main" ]]; then
+            open_prs="$(gh api --method GET "/repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f base=main \
+              -f "head=${GITHUB_REPOSITORY_OWNER}:${GITHUB_REF_NAME}" --jq 'length')"
+
+            if [[ "$open_prs" != "0" ]]; then
+              echo "An open pull request will run the checks"
+              run_checks=false
+            fi
+          fi
+          echo "run_checks=$run_checks" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: decide
+    if: needs.decide.outputs.run_checks == 'true'
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    container: python:3.12.12-slim
+    defaults:
+      run:
+        shell: bash
+    env:
+      POETRY_NO_INTERACTION: "1"
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+      POETRY_CACHE_DIR: ${{ github.workspace }}/.cache/pypoetry
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Ruff
+            groups: dev
+          - check: pytest
+            groups: main,test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Poetry
+        run: python -m pip install --no-cache-dir poetry==2.5.1
+
+      - name: Restore Poetry cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .cache/pypoetry
+          key: poetry-${{ runner.os }}-py3.12.12-${{ matrix.check }}-${{ hashFiles('poetry.lock') }}
+
+      - name: Install dependencies from lock file
+        run: time poetry install --only "${{ matrix.groups }}" --no-root
+
+      - name: Check code and formatting
+        if: matrix.check == 'Ruff'
+        run: |
+          poetry run ruff check app tests train_model.py smoke_test.py
+          poetry run ruff format --check app tests train_model.py smoke_test.py
+
+      - name: Run tests and measure coverage
+        if: matrix.check == 'pytest'
+        run: |
+          mkdir -p ci-reports
+          poetry run python -m pytest -q \
+            --junitxml=ci-reports/junit.xml \
+            --cov=app \
+            --cov-fail-under=80 \
+            --cov-report=term-missing \
+            --cov-report=xml:ci-reports/coverage.xml \
+            --cov-report=html:ci-reports/html
+
+      - name: Upload test and coverage reports
+        if: ${{ always() && matrix.check == 'pytest' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-and-coverage-reports
+          path: ci-reports/
+          retention-days: 14
+
+  docker:
+    name: Docker build and smoke test
+    runs-on: ubuntu-24.04
+    needs: checks
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Docker
+        uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6 # v5.7.0
+        with:
+          version: v29.6.1
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+        with:
+          version: v0.30.1
+          driver: docker
+
+      - name: Build images and verify the API
+        shell: bash
+        run: |
+          docker version
+          docker buildx version
+
+          trainer_image="iris-trainer:${GITHUB_SHA}"
+          api_image="iris-api:${GITHUB_SHA}"
+          model_version="${GITHUB_SHA:0:12}"
+
+          suffix="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          volume="iris-models-${suffix}"
+          trainer="iris-trainer-${suffix}"
+          api="iris-api-${suffix}"
+
+          cleanup() {
+            local status=$?
+            if [ "$status" -ne 0 ]; then
+              docker logs "$trainer" || true
+              docker logs "$api" || true
+            fi
+            docker rm -f "$trainer" "$api" >/dev/null 2>&1 || true
+            docker volume rm "$volume" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker build -f Dockerfile.train -t "$trainer_image" .
+          docker build -f Dockerfile -t "$api_image" .
+          docker image inspect --format '{{index .RepoTags 0}}' "$trainer_image" "$api_image"
+
+          docker volume create "$volume"
+
+          docker run --name "$trainer" \
+            --mount "type=volume,source=${volume},target=/app/models" \
+            -e "MODEL_VERSION=${model_version}" \
+            "$trainer_image"
+
+          docker run -d --name "$api" \
+            --mount "type=volume,source=${volume},target=/app/models,readonly" \
+            "$api_image"
+
+          timeout 45s docker exec -i "$api" python - "$model_version" < smoke_test.py
