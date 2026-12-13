@@ -3,13 +3,49 @@ name: Iris CI
 on:
   push:
     branches:
-      - feature/ci
+      - "**"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
 
 permissions:
   contents: read
 
 jobs:
+  decide:
+    name: Choose workflow checks
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    outputs:
+      run_checks: ${{ steps.gate.outputs.run_checks }}
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_checks=true
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_TYPE" == "branch" && "$GITHUB_REF_NAME" != "main" ]]; then
+            open_prs="$(gh api --method GET "/repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f base=main \
+              -f "head=${GITHUB_REPOSITORY_OWNER}:${GITHUB_REF_NAME}" --jq 'length')"
+
+            if [[ "$open_prs" != "0" ]]; then
+              echo "An open pull request will run the checks"
+              run_checks=false
+            fi
+          fi
+          echo "run_checks=$run_checks" >> "$GITHUB_OUTPUT"
+
   checks:
+    needs: decide
+    if: needs.decide.outputs.run_checks == 'true'
     name: ${{ matrix.check }}
     runs-on: ubuntu-24.04
     container: python:3.12.12-slim
