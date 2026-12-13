@@ -119,3 +119,17 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/predict-batch -
 ```
 
 При запуске контейнера `/health`, `/api/v1/predict` и `/docs` вернули `200 OK`. `/health` вернул `status: "ok"` и `model_version: "1.0.0"`. Одиночное предсказание вернуло ту же версию модели. Порядок ответов батча и один вызов модели для всего батча проверены автоматически в `test_batch_preserves_order`.
+
+
+## Практика 7. GitHub Actions
+
+Workflow [`Iris CI`](.github/workflows/ci.yml) проверяет Ruff и pytest, собирает оба Docker-образа и проверяет запуск API на модели, обученной в CI. Ссылки на запуски и результаты приведены в [REPORT.md](REPORT.md).
+
+Локальный запуск проверок:
+
+```powershell
+poetry install --with test,dev --no-root
+poetry run ruff check app tests train_model.py smoke_test.py
+poetry run ruff format --check app tests train_model.py smoke_test.py
+poetry run python -m pytest -q --cov=app --cov-fail-under=80
+```
