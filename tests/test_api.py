@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from app.main import app
 from train_model import TrainingConfig, train_model
 
-
 FIRST_IRIS = {
     "sepal_length": 5.1,
     "sepal_width": 3.5,

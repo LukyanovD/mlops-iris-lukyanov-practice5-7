@@ -1,6 +1,5 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-
 IRIS_EXAMPLE = {
     "sepal_length": 5.1,
     "sepal_width": 3.5,

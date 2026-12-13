@@ -1,7 +1,7 @@
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import joblib
@@ -9,7 +9,6 @@ from sklearn.datasets import load_iris
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score
 from sklearn.model_selection import train_test_split
-
 
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent / "models"
 
@@ -92,14 +91,14 @@ def train_model(config: TrainingConfig | None = None) -> dict:
         "model_version": config.model_version,
         "dataset": "iris",
         "accuracy": float(accuracy),
-        "n_samples_train": int(len(x_train)),
-        "n_samples_test": int(len(x_test)),
+        "n_samples_train": len(x_train),
+        "n_samples_test": len(x_test),
         "n_estimators": config.n_estimators,
         "test_size": config.test_size,
         "random_state": config.random_state,
         "classes": iris.target_names.tolist(),
         "feature_names": iris.feature_names,
-        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "created_at_utc": datetime.now(UTC).isoformat(),
     }
     metrics_path.write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2),
